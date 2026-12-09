@@ -8,8 +8,8 @@
         "Zephy"
     ],
     "contact": {
-        "sources": "https://github.com/ZLS-CT/ZLore",
-        "issues": "https://github.com/ZLS-CT/ZLore/issues"
+        "sources": "https://github.com/ZLS-Kotlin/ZLore",
+        "issues": "https://github.com/ZLS-Kotlin/ZLore/issues"
     },
     "license": "LGPL-3.0",
     "environment": "client",
@@ -22,10 +22,8 @@
         ]
     },
     "depends": {
-        "fabricloader": ">=0.17.0",
+        "fabricloader": "*",
         "fabric-api": "*",
-        "fabric-language-kotlin": "*",
-        "zcore": "*",
-        "zrenderlib": "*"
+        "fabric-language-kotlin": "*"
     }
 }
