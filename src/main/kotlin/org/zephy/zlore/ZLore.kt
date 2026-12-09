@@ -19,6 +19,7 @@ import org.zephy.zrenderlib.RenderUtils
 import java.util.Collections
 import java.util.IdentityHashMap
 import java.util.WeakHashMap
+import kotlin.random.Random
 
 object ZLore : ClientModInitializer {
     const val MOD_ID = "zlore"
@@ -47,6 +48,7 @@ object ZLore : ClientModInitializer {
         val lines: List<Component> by lazy { toLines(newContent) }
 
         fun toTag() = CompoundTag().apply {
+            putInt("session", session)
             putString("moduleName", moduleName)
             putString("action", action)
             putInt("lineIndex", lineIndex)
@@ -56,7 +58,7 @@ object ZLore : ClientModInitializer {
         }
 
         companion object {
-            fun fromTag(tag: CompoundTag): LoreAction? = LoreAction(
+            fun fromTag(tag: CompoundTag): LoreAction? = if (!isCurrentSession(tag)) null else LoreAction(
                 moduleName = tag.getString("moduleName").orElse(null) ?: return null,
                 action = tag.getString("action").orElse(null) ?: return null,
                 lineIndex = tag.getInt("lineIndex").orElse(null) ?: return null,
@@ -82,6 +84,7 @@ object ZLore : ClientModInitializer {
 
     private val registeredLoreChanges = HashMap<String, HashMap<String, LinkedHashMap<String, LoreAction>>>()
     private var actionsVersion = 0
+    private var session = Random.nextInt()
     private val stamps = WeakHashMap<ItemStack, Stamp>()
 
     override fun onInitializeClient() {
@@ -222,9 +225,12 @@ object ZLore : ClientModInitializer {
     @JvmStatic
     fun unload() = synchronized(lock) {
         registeredLoreChanges.clear()
+        session = Random.nextInt()
         bump()
     }
 
+
+    private fun isCurrentSession(tag: CompoundTag) = tag.getInt("session").orElse(null) == session
 
     private fun suffix(formatted: Boolean) = if (formatted) "" else "U"
 
@@ -267,7 +273,7 @@ object ZLore : ClientModInitializer {
 
         val root = ItemUtils.getCustomData(itemStack)
         val store = root.getCompound(LORE_ACTIONS_KEY).orElse(null) ?: CompoundTag()
-        if (store.contains(action.key)) return
+        if (store.getCompound(action.key).orElse(null)?.let(::isCurrentSession) == true) return
 
         store.put(action.key, action.toTag())
         root.put(LORE_ACTIONS_KEY, store)
@@ -344,9 +350,11 @@ object ZLore : ClientModInitializer {
         }
     }
 
-    private fun toLines(content: Any?): List<TextComponent> =
-        if (content is Component) RenderUtils.splitText(content, MAX_SPLIT_WIDTH).lines.map(TextUtils::toTextComponent)
-        else TextUtils.toComponentList(content)
+    private fun toLines(content: Any?): List<TextComponent> {
+        if (content !is Component) return TextUtils.toComponentList(content)
+        val wrapped = Component.empty().append(content)
+        return RenderUtils.splitText(wrapped, MAX_SPLIT_WIDTH).lines.map(TextUtils::toTextComponent)
+    }
 
     private fun processedText(line: Component, formatted: Boolean): String = TextUtils.getText(line, formatted).trim()
 
