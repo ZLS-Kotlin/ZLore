@@ -6,7 +6,7 @@ plugins {
 }
 
 group = "org.zephy.zlore"
-version = "1.0.0"
+version = "1.0.1"
 
 configurations.all {
     exclude(group = "org.jetbrains.kotlinx", module = "kotlinx-serialization-json-jvm")
@@ -14,10 +14,10 @@ configurations.all {
 }
 
 dependencies {
-    modCompileOnly("org.zephy.zrenderlib:${project.name}:1.0.0") { isTransitive = false }
-    include("org.zephy.zrenderlib:${project.name}:1.0.0") { isTransitive = false }
-    modCompileOnly("org.zephy.zcore:${project.name}:1.0.0") { isTransitive = false }
-    include("org.zephy.zcore:${project.name}:1.0.0") { isTransitive = false }
+    modCompileOnly("org.zephy.zrenderlib:${project.name}:1.0.1") { isTransitive = false }
+    include("org.zephy.zrenderlib:${project.name}:1.0.1") { isTransitive = false }
+    modCompileOnly("org.zephy.zcore:${project.name}:1.0.1") { isTransitive = false }
+    include("org.zephy.zcore:${project.name}:1.0.1") { isTransitive = false }
 }
 
 tasks {

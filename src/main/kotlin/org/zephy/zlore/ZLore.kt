@@ -19,6 +19,7 @@ import org.zephy.zrenderlib.RenderUtils
 import java.util.Collections
 import java.util.IdentityHashMap
 import java.util.WeakHashMap
+import java.util.regex.Matcher
 import kotlin.random.Random
 
 object ZLore : ClientModInitializer {
@@ -28,7 +29,11 @@ object ZLore : ClientModInitializer {
 
     private val LATE_PHASE: Identifier = Identifier.fromNamespaceAndPath(MOD_ID, "late")
     private val lock = Any()
-    private var isDebug = false
+
+    @JvmStatic
+    var isDebug = false
+
+    private val ADDITIVE_ACTIONS = setOf("insert", "append")
 
     private val ACTION_ORDER = mapOf(
         "remove" to 0,
@@ -44,7 +49,8 @@ object ZLore : ClientModInitializer {
         val contentToReplace: String,
         val priority: Int,
     ) {
-        val key = "$moduleName:$action:$lineIndex:${TextUtils.joinFormatted(newContent, ",")}:$contentToReplace:$priority"
+        val content = TextUtils.joinFormatted(newContent, "\n")
+        val key = "$moduleName:$action:$lineIndex:${if (action in ADDITIVE_ACTIONS) content else ""}:$contentToReplace:$priority"
         val lines: List<Component> by lazy { toLines(newContent) }
 
         fun toTag() = CompoundTag().apply {
@@ -52,7 +58,7 @@ object ZLore : ClientModInitializer {
             putString("moduleName", moduleName)
             putString("action", action)
             putInt("lineIndex", lineIndex)
-            putString("newContent", TextUtils.joinFormatted(newContent, "\n"))
+            putString("newContent", content)
             putString("contentToReplace", contentToReplace)
             putInt("priority", priority)
         }
@@ -268,7 +274,7 @@ object ZLore : ClientModInitializer {
                 val moduleActions = registeredLoreChanges
                     .getOrPut(skyblockUUID) { HashMap() }
                     .getOrPut(action.moduleName) { LinkedHashMap() }
-                if (action.key in moduleActions) return
+                if (moduleActions[action.key]?.content == action.content) return
                 moduleActions[action.key] = action
                 bump()
             }
@@ -276,7 +282,8 @@ object ZLore : ClientModInitializer {
 
         val root = ItemUtils.getCustomData(itemStack)
         val store = root.getCompound(LORE_ACTIONS_KEY).orElse(null) ?: CompoundTag()
-        if (store.getCompound(action.key).orElse(null)?.let(::isCurrentSession) == true) return
+        val stored = store.getCompound(action.key).orElse(null)
+        if (stored != null && isCurrentSession(stored) && stored.getString("newContent").orElse(null) == action.content) return
 
         store.put(action.key, action.toTag())
         root.put(LORE_ACTIONS_KEY, store)
@@ -423,25 +430,34 @@ object ZLore : ClientModInitializer {
 
     private fun replaceByContent(lines: MutableList<Component>, content: String, newLines: List<Component>, formatted: Boolean) {
         val target = normalizeTarget(content, formatted)
-        newLines.forEach { newLine ->
-            lines.replaceAll { if (processedText(it, formatted) == target) newLine else it }
-        }
+        replaceMatching(lines, newLines) { processedText(it, formatted) == target }
     }
 
     private fun replaceByRegex(lines: MutableList<Component>, regexString: String, newLines: List<Component>, formatted: Boolean) {
-        val matches = matchesRegex(regexString, formatted)
-        newLines.forEach { newLine -> lines.replaceAll { if (matches(it)) newLine else it } }
+        replaceMatching(lines, newLines, matchesRegex(regexString, formatted))
+    }
+
+    private fun replaceMatching(lines: MutableList<Component>, newLines: List<Component>, matches: (Component) -> Boolean) {
+        if (newLines.isEmpty()) return
+        val iterator = lines.listIterator()
+        while (iterator.hasNext()) {
+            if (!matches(iterator.next())) continue
+            iterator.remove()
+            newLines.forEach(iterator::add)
+        }
     }
 
     private fun replaceWord(lines: MutableList<Component>, word: String, newLines: List<Component>) {
+        if (newLines.isEmpty()) return
         val regex = TextUtils.literalPattern(word)
-        newLines.forEach { newLine ->
-            val replacement = java.util.regex.Matcher.quoteReplacement(TextUtils.getFormattedText(newLine))
-            lines.replaceAll { line ->
-                val text = TextUtils.getFormattedText(line)
-                val replaced = regex.matcher(text).replaceAll(replacement)
-                if (replaced == text) line else TextUtils.toComponent(replaced)
-            }
+        val replacement = Matcher.quoteReplacement(newLines.joinToString("\n", transform = TextUtils::getFormattedText))
+        val iterator = lines.listIterator()
+        while (iterator.hasNext()) {
+            val text = TextUtils.getFormattedText(iterator.next())
+            val replaced = regex.matcher(text).replaceAll(replacement)
+            if (replaced == text) continue
+            iterator.remove()
+            TextUtils.toComponentList(replaced).forEach(iterator::add)
         }
     }
 
