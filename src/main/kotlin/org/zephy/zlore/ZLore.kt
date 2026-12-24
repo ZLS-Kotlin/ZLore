@@ -185,6 +185,9 @@ object ZLore : ClientModInitializer {
         change(item, safeMode, LoreAction(moduleName, "setLore", -1, newContentList, "", priority))
 
     @JvmStatic
+    fun getLoreComponent(itemStack: ItemStack): ItemLore? = itemStack.get(DataComponents.LORE)
+
+    @JvmStatic
     fun getLore(item: Any?): List<TextComponent> = ItemUtils.getItemStackLore(item)
 
     @JvmStatic
