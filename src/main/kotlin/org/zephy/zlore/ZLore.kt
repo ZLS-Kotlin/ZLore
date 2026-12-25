@@ -7,6 +7,7 @@ import net.fabricmc.fabric.api.event.Event
 import net.minecraft.core.component.DataComponents
 import net.minecraft.nbt.CompoundTag
 import net.minecraft.network.chat.Component
+import net.minecraft.network.chat.ComponentSerialization
 import net.minecraft.resources.Identifier
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.component.CustomData
@@ -48,8 +49,8 @@ object ZLore : ClientModInitializer {
         val newContent: Any?,
         val contentToReplace: String,
         val priority: Int,
+        val content: String = TextUtils.joinFormatted(newContent, "\n"),
     ) {
-        val content = TextUtils.joinFormatted(newContent, "\n")
         val key = "$moduleName:$action:$lineIndex:${if (action in ADDITIVE_ACTIONS) content else ""}:$contentToReplace:$priority"
         val lines: List<Component> by lazy { toLines(newContent) }
 
@@ -59,19 +60,43 @@ object ZLore : ClientModInitializer {
             putString("action", action)
             putInt("lineIndex", lineIndex)
             putString("newContent", content)
+            when (newContent) {
+                is Component -> store("newComponent", ComponentSerialization.CODEC, toPlainComponent(newContent))
+                is Array<*>, is Iterable<*> -> store(
+                    "newComponents",
+                    COMPONENT_LIST_CODEC,
+                    TextUtils.toComponentList(newContent).map(::toPlainComponent),
+                )
+            }
             putString("contentToReplace", contentToReplace)
             putInt("priority", priority)
         }
 
         companion object {
-            fun fromTag(tag: CompoundTag): LoreAction? = if (!isCurrentSession(tag)) null else LoreAction(
-                moduleName = tag.getString("moduleName").orElse(null) ?: return null,
-                action = tag.getString("action").orElse(null) ?: return null,
-                lineIndex = tag.getInt("lineIndex").orElse(null) ?: return null,
-                newContent = tag.getString("newContent").orElse(null) ?: return null,
-                contentToReplace = tag.getString("contentToReplace").orElse(null) ?: return null,
-                priority = tag.getInt("priority").orElse(null) ?: return null,
-            )
+            private val COMPONENT_LIST_CODEC = ComponentSerialization.CODEC.listOf()
+
+            fun fromTag(tag: CompoundTag): LoreAction? {
+                if (!isCurrentSession(tag)) return null
+                val content = tag.getString("newContent").orElse(null) ?: return null
+                return LoreAction(
+                    moduleName = tag.getString("moduleName").orElse(null) ?: return null,
+                    action = tag.getString("action").orElse(null) ?: return null,
+                    lineIndex = tag.getInt("lineIndex").orElse(null) ?: return null,
+                    newContent = tag.read("newComponent", ComponentSerialization.CODEC).orElse(null)
+                        ?: tag.read("newComponents", COMPONENT_LIST_CODEC).orElse(null)
+                        ?: content,
+                    contentToReplace = tag.getString("contentToReplace").orElse(null) ?: return null,
+                    priority = tag.getInt("priority").orElse(null) ?: return null,
+                    content = content,
+                )
+            }
+
+            private fun toPlainComponent(component: Component): Component = Component.empty().apply {
+                TextUtils.toTextComponent(component).siblings.forEach { part ->
+                    val style = part.style.withClickEvent(null).withHoverEvent(null)
+                    append(Component.literal(part.string).setStyle(style))
+                }
+            }
         }
     }
 
